@@ -1,0 +1,38 @@
+services:
+
+  # ── PostgreSQL ────────────────────────────────────────────────────────────
+  db:
+    image: postgres:16-alpine
+    container_name: spam_postgres
+    environment:
+      POSTGRES_USER: spam_user
+      POSTGRES_PASSWORD: spam_pass
+      POSTGRES_DB: spam_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U spam_user -d spam_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # ── FastAPI App ───────────────────────────────────────────────────────────
+  app:
+    build: .
+    container_name: spam_app
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://spam_user:spam_pass@db:5432/spam_db
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - hf_cache:/tmp/hf_cache    # cache HuggingFace model between restarts
+
+volumes:
+  postgres_data:
+  hf_cache:

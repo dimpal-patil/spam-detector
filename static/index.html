@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Spam Detector</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@700;900&family=Inter:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+:root {
+  --bg: #080c10;
+  --surface: #0d1117;
+  --surface2: #161b22;
+  --border: #21262d;
+  --green: #3fb950;
+  --green-glow: rgba(63,185,80,0.15);
+  --red: #f85149;
+  --red-glow: rgba(248,81,73,0.15);
+  --yellow: #d29922;
+  --text: #c9d1d9;
+  --muted: #484f58;
+  --accent: #58a6ff;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Inter', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Scanline effect */
+body::after {
+  content: '';
+  position: fixed; inset: 0;
+  background: repeating-linear-gradient(
+    0deg,
+    transparent,
+    transparent 2px,
+    rgba(0,0,0,0.03) 2px,
+    rgba(0,0,0,0.03) 4px
+  );
+  pointer-events: none;
+  z-index: 999;
+}
+
+/* ── Header ── */
+header {
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+  padding: 0 40px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky; top: 0; z-index: 100;
+}
+.logo {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  font-size: 1.2rem;
+  letter-spacing: 2px;
+  color: var(--green);
+  text-shadow: 0 0 20px var(--green);
+}
+.logo span { color: var(--text); }
+.header-badges { display: flex; gap: 10px; }
+.badge {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.65rem;
+  padding: 4px 10px;
+  border-radius: 4px;
+  letter-spacing: 1px;
+  border: 1px solid;
+}
+.badge-green { border-color: var(--green); color: var(--green); background: var(--green-glow); }
+.badge-blue  { border-color: var(--accent); color: var(--accent); background: rgba(88,166,255,0.1); }
+
+/* ── Layout ── */
+.layout {
+  display: grid;
+  grid-template-columns: 1fr 380px;
+  gap: 0;
+  min-height: calc(100vh - 64px);
+}
+
+/* ── Main Panel ── */
+.main-panel {
+  padding: 36px 40px;
+  border-right: 1px solid var(--border);
+}
+
+.section-title {
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.7rem;
+  letter-spacing: 3px;
+  color: var(--muted);
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.section-title::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+
+/* Form */
+.scan-form { display: flex; flex-direction: column; gap: 14px; margin-bottom: 40px; }
+
+input[type="text"], textarea {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 12px 16px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.85rem;
+  color: var(--text);
+  outline: none;
+  transition: border-color 0.2s, box-shadow 0.2s;
+  width: 100%;
+}
+input:focus, textarea:focus {
+  border-color: var(--green);
+  box-shadow: 0 0 0 3px var(--green-glow);
+}
+input::placeholder, textarea::placeholder { color: var(--muted); }
+textarea { min-height: 140px; resize: vertical; line-height: 1.6; }
+
+.scan-btn {
+  background: transparent;
+  border: 1px solid var(--green);
+  color: var(--green);
+  border-radius: 6px;
+  padding: 14px;
+  font-family: 'Orbitron', sans-serif;
+  font-size: 0.75rem;
+  letter-spacing: 2px;
+  cursor: pointer;
+  transition: all 0.2s;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+}
+.scan-btn:hover { background: var(--green-glow); box-shadow: 0 0 20px var(--green-glow); }
+.scan-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.spinner {
+  width: 14px; height: 14px;
+  border: 2px solid rgba(63,185,80,0.3);
+  border-top-color: var(--green);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Result Card */
+#resultCard {
+  display: none;
+  border-radius: 10px;
+  padding: 28px;
+  margin-bottom: 40px;
+  border: 1px solid;
+  animation: fadeIn 0.4s ease;
+  position: relative;
+  overflow: hidden;
+}
+@keyframes fadeIn { from{opacity:0;transform:translateY(-10px)} to{opacity:1;transform:translateY(0)} }
+
+#resultCard.spam {
+  background: var(--red-glow);
+  border-color: var(--red);
+}
+#resultCard.ham {
+  background: var(--green-glow);
+  border-color: var(--green);
+}
+
+.result-verdict {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 900;
+  font-size: 2.5rem;
+  letter-spacing: 4px;
+  margin-bottom: 8px;
+}
+.spam .result-verdict { color: var(--red); text-shadow: 0 0 30px var(--red); }
+.ham  .result-verdict { color: var(--green); text-shadow: 0 0 30px var(--green); }
+
+.result-meta {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.78rem;
+  color: var(--muted);
+  margin-bottom: 20px;
+  line-height: 2;
+}
+.result-meta strong { color: var(--text); }
+
+/* Confidence bar */
+.conf-bar-wrap { margin-bottom: 20px; }
+.conf-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-bottom: 6px;
+  display: flex; justify-content: space-between;
+}
+.conf-bar {
+  height: 6px;
+  background: var(--surface2);
+  border-radius: 3px;
+  overflow: hidden;
+}
+.conf-fill {
+  height: 100%;
+  border-radius: 3px;
+  transition: width 0.8s ease;
+}
+.spam .conf-fill { background: var(--red); box-shadow: 0 0 8px var(--red); }
+.ham  .conf-fill { background: var(--green); box-shadow: 0 0 8px var(--green); }
+
+/* Feedback buttons */
+.feedback-row {
+  display: flex; gap: 10px; align-items: center;
+}
+.fb-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.fb-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.72rem;
+  color: var(--text);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.fb-btn:hover { border-color: var(--accent); color: var(--accent); }
+.fb-btn.active-correct { border-color: var(--green); color: var(--green); background: var(--green-glow); }
+.fb-btn.active-wrong   { border-color: var(--red); color: var(--red); background: var(--red-glow); }
+
+/* Quick test buttons */
+.quick-tests { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.qt-btn {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 14px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.7rem;
+  color: var(--muted);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.qt-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* ── Right Panel ── */
+.right-panel {
+  background: var(--surface);
+  padding: 36px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 32px;
+  overflow-y: auto;
+}
+
+/* Stats */
+.stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+.stat-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+}
+.stat-num {
+  font-family: 'Orbitron', sans-serif;
+  font-weight: 700;
+  font-size: 1.6rem;
+  color: var(--text);
+  line-height: 1;
+}
+.stat-num.red   { color: var(--red); }
+.stat-num.green { color: var(--green); }
+.stat-lbl {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.62rem;
+  color: var(--muted);
+  margin-top: 4px;
+  letter-spacing: 1px;
+}
+
+/* History */
+.history-list { display: flex; flex-direction: column; gap: 8px; }
+.history-item {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-left: 3px solid;
+  border-radius: 6px;
+  padding: 12px 14px;
+  cursor: pointer;
+  transition: all 0.15s;
+  position: relative;
+}
+.history-item.spam-item { border-left-color: var(--red); }
+.history-item.ham-item  { border-left-color: var(--green); }
+.history-item:hover { border-color: var(--accent); }
+
+.hi-subject {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.78rem;
+  color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+.hi-meta {
+  font-size: 0.68rem;
+  color: var(--muted);
+  display: flex; gap: 10px;
+}
+.hi-label {
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.65rem;
+  font-weight: 500;
+}
+.hi-label.spam { color: var(--red); }
+.hi-label.ham  { color: var(--green); }
+
+.hi-del {
+  position: absolute; top: 8px; right: 10px;
+  background: none; border: none;
+  color: var(--muted); cursor: pointer; font-size: 0.8rem;
+  opacity: 0; transition: opacity 0.15s, color 0.15s;
+}
+.history-item:hover .hi-del { opacity: 1; }
+.hi-del:hover { color: var(--red); }
+
+.empty-history {
+  text-align: center;
+  padding: 32px 16px;
+  color: var(--muted);
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.75rem;
+  line-height: 2;
+}
+
+/* Toast */
+#toast {
+  position: fixed; bottom: 24px; right: 24px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 20px;
+  font-family: 'Share Tech Mono', monospace;
+  font-size: 0.75rem;
+  color: var(--text);
+  transform: translateY(80px); opacity: 0;
+  transition: all 0.3s; z-index: 9999;
+}
+#toast.show { transform: translateY(0); opacity: 1; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">SPAM<span>SHIELD</span></div>
+  <div class="header-badges">
+    <div class="badge badge-green">HuggingFace AI</div>
+    <div class="badge badge-green">scikit-learn ML</div>
+    <div class="badge badge-blue">PostgreSQL</div>
+  </div>
+</header>
+
+<div class="layout">
+
+  <!-- Main Panel -->
+  <div class="main-panel">
+
+    <!-- Result -->
+    <div id="resultCard">
+      <div class="result-verdict" id="resultVerdict">SPAM</div>
+      <div class="result-meta" id="resultMeta"></div>
+      <div class="conf-bar-wrap">
+        <div class="conf-label">
+          <span>CONFIDENCE</span>
+          <span id="confPct">0%</span>
+        </div>
+        <div class="conf-bar">
+          <div class="conf-fill" id="confFill" style="width:0%"></div>
+        </div>
+      </div>
+      <div class="feedback-row">
+        <span class="fb-label">WAS THIS CORRECT?</span>
+        <button class="fb-btn" id="fbCorrect" onclick="sendFeedback('correct')">✓ YES</button>
+        <button class="fb-btn" id="fbWrong"   onclick="sendFeedback('wrong')">✗ NO</button>
+      </div>
+    </div>
+
+    <!-- Scan Form -->
+    <div class="section-title">SCAN EMAIL</div>
+    <div class="scan-form">
+      <input type="text" id="emailSubject" placeholder="Subject line (optional)..."/>
+      <textarea id="emailBody" placeholder="Paste email body here..."></textarea>
+      <button class="scan-btn" id="scanBtn" onclick="scanEmail()">
+        <span id="scanBtnText">⬡ ANALYZE EMAIL</span>
+      </button>
+    </div>
+
+    <!-- Quick Tests -->
+    <div class="section-title">QUICK TESTS</div>
+    <div class="quick-tests">
+      <button class="qt-btn" onclick="loadSample('spam1')">💀 Nigerian Prince</button>
+      <button class="qt-btn" onclick="loadSample('spam2')">🎰 You Won a Prize</button>
+      <button class="qt-btn" onclick="loadSample('spam3')">💊 Buy Cheap Meds</button>
+      <button class="qt-btn" onclick="loadSample('ham1')">📅 Meeting Invite</button>
+      <button class="qt-btn" onclick="loadSample('ham2')">📦 Order Confirmed</button>
+      <button class="qt-btn" onclick="loadSample('ham3')">👋 Hey, how are you?</button>
+    </div>
+
+  </div>
+
+  <!-- Right Panel -->
+  <div class="right-panel">
+
+    <!-- Stats -->
+    <div>
+      <div class="section-title">STATISTICS</div>
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-num" id="s-total">0</div>
+          <div class="stat-lbl">TOTAL SCANNED</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num red" id="s-spam">0</div>
+          <div class="stat-lbl">SPAM DETECTED</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num green" id="s-ham">0</div>
+          <div class="stat-lbl">CLEAN EMAILS</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-num" id="s-acc">—</div>
+          <div class="stat-lbl">ACCURACY</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div style="flex:1">
+      <div class="section-title">SCAN HISTORY</div>
+      <div class="history-list" id="historyList">
+        <div class="empty-history">NO SCANS YET<br/>PASTE AN EMAIL TO BEGIN</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let currentScanId = null;
+
+const SAMPLES = {
+  spam1: {
+    subject: "URGENT: You have inherited $4.5 million",
+    body: "Dear Friend, I am Dr. Emmanuel Okafor, a lawyer representing the estate of a deceased client who shares your surname. He left behind $4.5 million USD. To claim your inheritance, please send your bank account details and a processing fee of $500. Act now before this offer expires! Click here to claim your prize money immediately. This is 100% legitimate and risk free."
+  },
+  spam2: {
+    subject: "Congratulations! You are our lucky winner!!!",
+    body: "You have been selected as our WINNER for this week's lottery draw! You have won $1,000,000 in our sweepstakes. To claim your prize, click here now and provide your personal details. Limited time offer - act now! Buy now and get free discount. Unsubscribe if you don't want free money."
+  },
+  spam3: {
+    subject: "Cheap Viagra & Cialis - 90% OFF today only",
+    body: "Get cheap viagra cialis online no prescription needed. Buy now huge discount limited time. Order now and get free shipping. Work from home and make money fast. Click here to purchase. Best price guaranteed. No doctor needed. Cheap meds delivered to your door."
+  },
+  ham1: {
+    subject: "Team standup - Tuesday 10am",
+    body: "Hi everyone, just a reminder that we have our weekly team standup tomorrow at 10am in the main conference room. Please come prepared with your updates from last week and blockers for this sprint. Let me know if you can't make it. Thanks, Sarah"
+  },
+  ham2: {
+    subject: "Your order #ORD-2847 has been shipped",
+    body: "Hi John, great news! Your order has been shipped and is on its way. Expected delivery: Thursday March 20. Tracking number: 1Z999AA10123456784. You can track your package on our website. If you have any questions about your order, please contact our support team. Thank you for shopping with us!"
+  },
+  ham3: {
+    subject: "Hey, catching up!",
+    body: "Hi! Hope you're doing well. It's been a while since we last spoke. I was thinking about our old project and wondered if you'd be interested in grabbing coffee sometime this week to catch up? Let me know what works for you. Looking forward to hearing from you!"
+  }
+};
+
+window.onload = () => { loadHistory(); loadStats(); };
+
+// ── Scan ───────────────────────────────────────────────────────────────────
+async function scanEmail() {
+  const body = document.getElementById('emailBody').value.trim();
+  const subject = document.getElementById('emailSubject').value.trim();
+  if (!body) { showToast('⚠ PASTE EMAIL BODY FIRST'); return; }
+
+  const btn = document.getElementById('scanBtn');
+  const btnText = document.getElementById('scanBtnText');
+  btn.disabled = true;
+  btnText.innerHTML = '<div class="spinner"></div> ANALYZING...';
+
+  try {
+    const res = await fetch('/scan', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ subject, body })
+    });
+    if (!res.ok) throw new Error(await res.text());
+    const data = await res.json();
+    currentScanId = data.id;
+    showResult(data);
+    loadHistory();
+    loadStats();
+  } catch(e) {
+    showToast('❌ SCAN FAILED — CHECK LOGS');
+    console.error(e);
+  }
+
+  btn.disabled = false;
+  btnText.textContent = '⬡ ANALYZE EMAIL';
+}
+
+function showResult(data) {
+  const card = document.getElementById('resultCard');
+  card.style.display = 'block';
+  card.className = data.is_spam ? 'spam' : 'ham';
+
+  document.getElementById('resultVerdict').textContent = data.label;
+  document.getElementById('resultMeta').innerHTML =
+    `CONFIDENCE: <strong>${Math.round(data.confidence * 100)}%</strong> &nbsp;|&nbsp; ` +
+    `MODEL: <strong>${data.detector_used.toUpperCase()}</strong> &nbsp;|&nbsp; ` +
+    `ID: <strong>#${data.id}</strong>`;
+
+  const pct = Math.round(data.confidence * 100);
+  document.getElementById('confPct').textContent = pct + '%';
+  setTimeout(() => {
+    document.getElementById('confFill').style.width = pct + '%';
+  }, 50);
+
+  // Reset feedback buttons
+  document.getElementById('fbCorrect').className = 'fb-btn';
+  document.getElementById('fbWrong').className = 'fb-btn';
+
+  card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+// ── Feedback ───────────────────────────────────────────────────────────────
+async function sendFeedback(type) {
+  if (!currentScanId) return;
+  try {
+    await fetch(`/scans/${currentScanId}/feedback`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ feedback: type })
+    });
+    document.getElementById('fbCorrect').className = 'fb-btn' + (type === 'correct' ? ' active-correct' : '');
+    document.getElementById('fbWrong').className   = 'fb-btn' + (type === 'wrong'   ? ' active-wrong'   : '');
+    showToast(type === 'correct' ? '✓ FEEDBACK SAVED — THANKS!' : '✗ NOTED — MODEL WILL IMPROVE');
+    loadStats();
+  } catch(e) { showToast('❌ FEEDBACK FAILED'); }
+}
+
+// ── History ────────────────────────────────────────────────────────────────
+async function loadHistory() {
+  try {
+    const res = await fetch('/scans?limit=20');
+    const scans = await res.json();
+    const list = document.getElementById('historyList');
+    if (!scans.length) {
+      list.innerHTML = '<div class="empty-history">NO SCANS YET<br/>PASTE AN EMAIL TO BEGIN</div>';
+      return;
+    }
+    list.innerHTML = scans.map(s => `
+      <div class="history-item ${s.is_spam ? 'spam-item' : 'ham-item'}">
+        <div class="hi-subject">${escHtml(s.subject || '(no subject)')}</div>
+        <div class="hi-meta">
+          <span class="hi-label ${s.is_spam ? 'spam' : 'ham'}">${s.label}</span>
+          <span>${Math.round(s.confidence * 100)}% conf</span>
+          <span>${timeAgo(s.scanned_at)}</span>
+        </div>
+        <button class="hi-del" onclick="deleteScan(event, ${s.id})">✕</button>
+      </div>
+    `).join('');
+  } catch(e) {}
+}
+
+async function deleteScan(e, id) {
+  e.stopPropagation();
+  await fetch(`/scans/${id}`, { method: 'DELETE' });
+  loadHistory(); loadStats();
+  showToast('🗑 SCAN DELETED');
+}
+
+// ── Stats ──────────────────────────────────────────────────────────────────
+async function loadStats() {
+  try {
+    const res = await fetch('/stats');
+    const s = await res.json();
+    document.getElementById('s-total').textContent = s.total_scanned;
+    document.getElementById('s-spam').textContent  = s.spam_count;
+    document.getElementById('s-ham').textContent   = s.ham_count;
+    document.getElementById('s-acc').textContent   =
+      s.accuracy_from_feedback !== null ? Math.round(s.accuracy_from_feedback * 100) + '%' : '—';
+  } catch(e) {}
+}
+
+// ── Quick samples ──────────────────────────────────────────────────────────
+function loadSample(key) {
+  const s = SAMPLES[key];
+  document.getElementById('emailSubject').value = s.subject;
+  document.getElementById('emailBody').value = s.body;
+}
+
+// ── Helpers ────────────────────────────────────────────────────────────────
+function escHtml(t) {
+  return t.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+function timeAgo(iso) {
+  const diff = Math.floor((Date.now() - new Date(iso)) / 1000);
+  if (diff < 60) return 'just now';
+  if (diff < 3600) return Math.floor(diff/60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff/3600) + 'h ago';
+  return Math.floor(diff/86400) + 'd ago';
+}
+
+let toastTimer;
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+document.getElementById('emailBody').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.ctrlKey) scanEmail();
+});
+</script>
+</body>
+</html>
